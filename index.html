@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhol Tasha Rhythm Lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101116;color:#fff;font-family:Arial,sans-serif}
+header{padding:20px;text-align:center;background:#1b1c23;border-bottom:2px solid #e98732}
+header h1{margin:0;color:#ffad55;font-size:24px}
+header p{color:#aaa;font-size:12px}
+main{max-width:850px;margin:auto;padding:15px}
+.panel{background:#1c1d25;border:1px solid #363743;border-radius:15px;padding:16px;margin-bottom:15px}
+h2{font-size:17px;margin:0 0 15px;color:#ffb467}
+.controls{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+button{background:#30313b;color:white;border:1px solid #555663;border-radius:9px;padding:11px 15px;font-weight:bold}
+button.active,.primary{background:#ed872d;color:#17120d;border-color:#ed872d}
+button:disabled{opacity:.4}
+#bpm{width:120px;accent-color:#f49a42}
+#bpmText{color:#ffb467;font-size:20px;font-weight:bold}
+.track{padding:13px 0;border-bottom:1px solid #383943}
+.tracktop{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.trackname{font-weight:bold;min-width:65px}
+.track input[type=range]{width:85px;accent-color:#ff9b43}
+.track small{color:#aaa}
+.steps{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin-top:12px}
+.step{padding:0;height:34px;border-radius:5px;background:#30313b;border:1px solid #4a4b56}
+.step.on{background:#ed872d;border-color:#ffba75}
+.step.current{outline:2px solid white}
+.upload{font-size:11px;padding:7px 9px}
+.patterns{display:flex;gap:7px;flex-wrap:wrap}
+.patterns button{font-size:12px}
+.status{color:#aaa;font-size:12px;text-align:center;margin-top:12px}
+.notation{display:flex;gap:3px;overflow-x:auto;padding:12px 2px}
+.note{min-width:24px;height:36px;display:grid;place-items:center;color:#63d5a0;font-size:20px;border-bottom:1px solid #777}
+.note:nth-child(4n+1){color:#ff9c45}
+.note.current{background:#49404a;border-radius:5px}
+footer{text-align:center;color:#777;padding:20px;font-size:11px}
+@media(max-width:480px){
+main{padding:9px}
+.panel{padding:12px}
+.steps{gap:2px}
+.step{height:29px}
+.trackname{min-width:55px;font-size:12px}
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🥁 DHOL TASHA RHYTHM LAB</h1>
+<p>Compose Your Own Traditional Beats</p>
+</header>
+
+<main>
+
+<section class="panel">
+<h2>🎛️ Rhythm Control</h2>
+<div class="controls">
+<button id="play" class="primary">▶ PLAY</button>
+<button id="stop">■ STOP</button>
+<label>BPM <input id="bpm" type="range" min="50" max="180" value="90"></label>
+<span id="bpmText">90</span>
+</div>
+<div class="status" id="status">Ready to compose your rhythm</div>
+</section>
+
+<section class="panel">
+<h2>🎼 Rhythm Notation</h2>
+<div class="notation" id="notation"></div>
+<small style="color:#999">16 steps · 1 bar · Repeat rhythm</small>
+</section>
+
+<section class="panel">
+<h2>🎵 Select Pattern</h2>
+<div class="patterns">
+<button class="active" data-pattern="0">Pattern 1</button>
+<button data-pattern="1">Pattern 2</button>
+<button data-pattern="2">Pattern 2.1</button>
+<button data-pattern="3">Custom</button>
+</div>
+</section>
+
+<section class="panel">
+<h2>🥁 Instrument Tracks</h2>
+<div id="tracks"></div>
+</section>
+
+<section class="panel">
+<h2>🎧 Audio Sample Guide</h2>
+<p style="color:#bbb;font-size:13px;line-height:1.6">
+प्रत्येक वाद्याच्या Upload बटणातून स्वतःचा खरा Audio Sample निवड.
+Dhol साठी Dhol recording, Tasha साठी Tasha recording वापर.
+WAV किंवा MP3 फाइल चालेल.
+</p>
+</section>
+
+</main>
+
+<footer>
+DHOL TASHA RHYTHM LAB · MADE FOR RHYTHM LOVERS 🚩
+</footer>
+
+<script>
+const instruments=[
+{name:"🥁 DHOL",key:"dhol",pattern:[1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0]},
+{name:"🪘 TASHA",key:"tasha",pattern:[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},
+{name:"🔔 ZHANJ",key:"zhanj",pattern:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0]},
+{name:"🎵 TAAL",key:"taal",pattern:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0]}
+];
+
+let samples={};
+let currentStep=-1;
+let timer=null;
+let selected=0;
+
+const tracks=document.getElementById("tracks");
+
+function drawTracks(){
+tracks.innerHTML="";
+instruments.forEach((item,index)=>{
+const row=document.createElement("div");
+row.className="track";
+row.innerHTML=`
+<div class="tracktop">
+<span class="trackname">${item.name}</span>
+<button class="upload" id="upload${index}">＋ Sample</button>
+<input type="file" id="file${index}" accept="audio/*" hidden>
+<button id="preview${index}">▶</button>
+<button id="mute${index}">M</button>
+<label><small>Volume</small>
+<input type="range" min="0" max="100" value="75" id="vol${index}">
+</label>
+</div>
+<div class="steps" id="steps${index}"></div>
+`;
+tracks.appendChild(row);
+
+document.getElementById("upload"+index).onclick=()=>{
+document.getElementById("file"+index).click();
+};
+document.getElementById("file"+index).onchange=e=>{
+const file=e.target.files[0];
+if(file){
+samples[item.key]=URL.createObjectURL(file);
+document.getElementById("status").textContent=item.name+" sample loaded!";
+}
+};
+document.getElementById("preview"+index).onclick=()=>hit(index);
+document.getElementById("mute"+index).onclick=e=>{
+e.target.classList.toggle("active");
+e.target.textContent=e.target.classList.contains("active")?"MUTED":"M";
+};
+item.pattern.forEach((value,step)=>{
+const b=document.createElement("button");
+b.className="step"+(value?" on":"");
+b.onclick=()=>{
+item.pattern[step]=1-item.pattern[step];
+b.classList.toggle("on");
+};
+document.getElementById("steps"+index).appendChild(b);
+});
+});
+drawNotation();
+}
+
+function hit(index){
+const item=instruments[index];
+if(!samples[item.key]){
+document.getElementById("status").textContent=
+"Upload a real "+item.name+" audio sample first.";
+return;
+}
+const audio=new Audio(samples[item.key]);
+audio.volume=document.getElementById("vol"+index).value/100;
+audio.play().catch(()=>{});
+}
+
+function drawNotation(){
+const box=document.getElementById("notation");
+box.innerHTML="";
+for(let i=0;i<16;i++){
+const n=document.createElement("div");
+n.className="note"+(i===currentStep?" current":"");
+n.textContent=instruments.some(t=>t.pattern[i])?"●":"·";
+box.appendChild(n);
+}
+}
+
+function tick(){
+currentStep=(currentStep+1)%16;
+instruments.forEach((item,index)=>{
+const muted=document.getElementById("mute"+index).classList.contains("active");
+if(item.pattern[currentStep]&&!muted)hit(index);
+});
+drawNotation();
+}
+
+function stop(){
+if(timer)clearInterval(timer);
+timer=null;
+currentStep=-1;
+drawNotation();
+document.getElementById("play").disabled=false;
+document.getElementById("status").textContent="Playback stopped";
+}
+
+function play(){
+if(timer)return;
+tick();
+timer=setInterval(tick,60000/Number(document.getElementById("bpm").value)/4);
+document.getElementById("play").disabled=true;
+document.getElementById("status").textContent="Playing rhythm...";
+}
+
+document.getElementById("play").onclick=play;
+document.getElementById("stop").onclick=stop;
+
+document.getElementById("bpm").oninput=e=>{
+document.getElementById("bpmText").textContent=e.target.value;
+if(timer){stop();play();}
+};
+
+document.querySelectorAll("[data-pattern]").forEach(button=>{
+button.onclick=()=>{
+stop();
+selected=Number(button.dataset.pattern);
+instruments.forEach((item,index)=>{
+item.pattern=Array(16).fill(0);
+if(selected===0)item.pattern=[
+[1,0,0,1,0,0,1,0,1,0,0,1,0,0,1,0],
+[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1],
+[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0]
+][index].slice();
+if(selected===1)item.pattern=[
+[1,0,1,0,0,1,0,0,1,0,1,0,0,1,0,0],
+[1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0],
+[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0]
+][index].slice();
+if(selected===2)item.pattern=[
+[1,0,0,1,1,0,0,1,0,1,0,0,1,0,1,0],
+[0,1,1,0,1,0,1,0,0,1,1,0,1,0,1,0],
+[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+[0,0,1,0,0,1,0,0,0,0,1,0,0,1,0,0]
+][index].slice();
+});
+document.querySelectorAll("[data-pattern]").forEach(b=>b.classList.toggle("active",b===button));
+drawTracks();
+};
+});
+
+drawTracks();
+</script>
+</body>
+</html>
